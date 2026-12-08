@@ -45,15 +45,21 @@ def build_payload(
     *,
     to: str | None = None,
     value: str | None = None,
+    nonce: str | None = None,
 ) -> PaymentPayload:
-    """Build a valid-looking client payload matching ``requirements``."""
+    """Build a valid-looking client payload matching ``requirements``.
+
+    Each distinct authorization must use its own ``nonce``: the replay guard
+    keys on ``(network, payer, nonce)``, so a shared nonce is a replay by
+    definition.
+    """
     authorization = Eip3009Authorization(
         from_=PAYER,
         to=to if to is not None else requirements.pay_to,
         value=value if value is not None else requirements.amount,
         valid_after="0",
         valid_before="99999999999",
-        nonce=NONCE,
+        nonce=nonce if nonce is not None else NONCE,
     )
     return PaymentPayload(
         accepted=requirements,
