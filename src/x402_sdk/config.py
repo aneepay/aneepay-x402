@@ -49,6 +49,8 @@ class PaymentConfig(BaseModel):
         description: Default human-readable resource description.
         mime_type: Default MIME type of the expected response.
         max_timeout_seconds: Default maximum time allowed for payment.
+        supported_path: Facilitator capability endpoint path.
+        merchant_path: Facilitator merchant bootstrap endpoint path.
         verify_path: Facilitator verify endpoint path.
         settle_path: Facilitator settle endpoint path.
         request_timeout_seconds: HTTP timeout for facilitator calls.
@@ -66,6 +68,7 @@ class PaymentConfig(BaseModel):
     mime_type: str = "application/json"
     max_timeout_seconds: int = Field(default=60, ge=1)
     supported_path: str = "/x402/supported"
+    merchant_path: str = "/x402/merchant"
     verify_path: str = "/x402/verify"
     settle_path: str = "/x402/settle"
     request_timeout_seconds: float = Field(default=10.0, gt=0)
@@ -74,6 +77,11 @@ class PaymentConfig(BaseModel):
     def supported_url(self) -> str:
         """Absolute facilitator ``/x402/supported`` URL."""
         return self.facilitator_url.rstrip("/") + self.supported_path
+
+    @property
+    def merchant_url(self) -> str:
+        """Absolute facilitator ``/x402/merchant`` URL."""
+        return self.facilitator_url.rstrip("/") + self.merchant_path
 
     @property
     def verify_url(self) -> str:

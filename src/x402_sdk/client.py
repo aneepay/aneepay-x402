@@ -8,11 +8,13 @@ pool when the client owns it.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from x402_sdk.exceptions import FacilitatorError
+from x402_sdk.merchant import MerchantResponse
 from x402_sdk.schemas import (
     PaymentRequest,
     SettleResponse,
@@ -23,13 +25,54 @@ from x402_sdk.schemas import (
 
 if TYPE_CHECKING:
     from types import TracebackType
+    from uuid import UUID
 
     from x402_sdk.config import PaymentConfig
 
-__all__ = ["X402FacilitatorClient"]
+__all__ = ["FacilitatorEndpoints", "X402FacilitatorClient"]
 
 _ACCOUNT_HEADER = "X-Account-Id"
 _HTTP_CLIENT_ERROR = 400
+
+
+@dataclass(frozen=True, slots=True)
+class FacilitatorEndpoints:
+    """Connection details needed to reach a facilitator before a config exists.
+
+    Bootstrap is chicken-and-egg: ``/x402/merchant`` must be called to learn the
+    token and recipient, but :class:`X402FacilitatorClient` wants a
+    :class:`~x402_sdk.PaymentConfig`. This small value object carries only the
+    connection details, so the framework layer can reuse the same HTTP session
+    for bootstrap and for payment traffic (ADR 0003).
+    """
+
+    facilitator_url: str
+    account_id: UUID
+    request_timeout_seconds: float = 10.0
+    supported_path: str = "/x402/supported"
+    merchant_path: str = "/x402/merchant"
+    verify_path: str = "/x402/verify"
+    settle_path: str = "/x402/settle"
+
+    @property
+    def supported_url(self) -> str:
+        """Absolute facilitator ``/x402/supported`` URL."""
+        return self.facilitator_url.rstrip("/") + self.supported_path
+
+    @property
+    def merchant_url(self) -> str:
+        """Absolute facilitator ``/x402/merchant`` URL."""
+        return self.facilitator_url.rstrip("/") + self.merchant_path
+
+    @property
+    def verify_url(self) -> str:
+        """Absolute facilitator ``/x402/verify`` URL."""
+        return self.facilitator_url.rstrip("/") + self.verify_path
+
+    @property
+    def settle_url(self) -> str:
+        """Absolute facilitator ``/x402/settle`` URL."""
+        return self.facilitator_url.rstrip("/") + self.settle_path
 
 
 class X402FacilitatorClient:
@@ -39,7 +82,11 @@ class X402FacilitatorClient:
         config: Merchant configuration with facilitator URLs and the account id.
     """
 
-    def __init__(self, config: PaymentConfig, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        config: PaymentConfig | FacilitatorEndpoints,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
         """Create a client.
 
         Args:
@@ -57,6 +104,17 @@ class X402FacilitatorClient:
             self._client = httpx.AsyncClient(timeout=self.config.request_timeout_seconds)
             self._owns_client = True
         return self._client
+
+    def rebind(self, config: PaymentConfig) -> None:
+        """Point an existing session at a resolved config, keeping its pool.
+
+        Used by the framework layer after bootstrap: the merchant document
+        provides values the endpoints object could not know.
+
+        Args:
+            config: Resolved merchant configuration.
+        """
+        self.config = config
 
     async def aclose(self) -> None:
         """Close the underlying HTTP client if this instance owns it."""
@@ -88,6 +146,19 @@ class X402FacilitatorClient:
         """
         response = await self._request("GET", self.config.supported_url)
         return SupportedResponse.model_validate(response.json())
+
+    async def merchant(self) -> MerchantResponse:
+        """Fetch the merchant account document used for bootstrap.
+
+        Returns:
+            Parsed ``/x402/merchant`` response: the account id and the payable
+            network entries (recipient, token, EIP-712 domain).
+
+        Raises:
+            FacilitatorError: On transport errors or non-2xx responses.
+        """
+        response = await self._request("GET", self.config.merchant_url)
+        return MerchantResponse.model_validate(response.json())
 
     async def verify(self, request: PaymentRequest) -> VerifyResponse:
         """Ask the facilitator to verify a payment without settling it.
