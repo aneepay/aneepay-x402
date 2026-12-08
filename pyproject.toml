@@ -3,36 +3,45 @@ name = "aneepay-x402"
 dynamic = ["version"]
 description = "Merchant-side x402 (exact, EVM) payment SDK for the AneePay facilitator"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "aneepay" }]
 maintainers = [{ name = "aneepay" }]
 keywords = ["aneepay", "x402", "payments", "eip3009", "usdc", "httpx", "starlette"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Office/Business :: Financial",
     "Typing :: Typed",
 ]
+# ADR 0006 §4: floors are tested (``--resolution lowest-direct``) and upper
+# bounds stop a surprise major release from breaking a merchant deployment in
+# the middle of a patch upgrade.
 dependencies = [
-    "httpx>=0.27",
-    "pydantic>=2.6",
-    "starlette>=0.37",
+    "httpx>=0.27,<1",
+    "pydantic>=2.6,<3",
+    "starlette>=0.37,<2",
 ]
 
 [project.optional-dependencies]
+# ADR 0001: the framework layer is an optional extra of the single
+# distribution, never a separate package. Importing ``x402_sdk.fastapi``
+# without this extra raises an ``ImportError`` that names the install command.
+fastapi = ["fastapi>=0.115,<1"]
+
 # The lowest bounds are a supported combination: CI installs exactly these
 # versions (``--resolution lowest-direct``) and runs the test suite. Bump a
 # floor only together with evidence that the previous one is broken.
 dev = [
+    "fastapi>=0.115,<1",
     "pytest>=8.2,<10",
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
@@ -99,13 +108,13 @@ skip_covered = true
 include = ["src/x402_sdk"]
 exclude = [".venv", "build", "dist"]
 typeCheckingMode = "strict"
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 venvPath = "."
 venv = ".venv"
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
