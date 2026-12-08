@@ -15,8 +15,9 @@ EIP-3009 `TransferWithAuthorization` signature through the AneePay facilitator,
 runs your handler, and settles the payment on-chain — with **no private keys and no
 funds held by the SDK or the server**.
 
-> **Status: alpha.** x402 **v2 only**. API and error messages may change before 1.0.
-> Supported scheme: `exact`. Supported networks: EVM only (`eip155:<chainId>`).
+> **Status: beta (0.3.0).** x402 **v2 only**. API and error messages may change
+> before 1.0. Supported scheme: `exact`. Supported networks: EVM only
+> (`eip155:<chainId>`). Supported Python: 3.11–3.14.
 
 ---
 
@@ -25,7 +26,15 @@ funds held by the SDK or the server**.
 - [Why this package exists](#why-this-package-exists)
 - [How the protocol works](#how-the-protocol-works)
 - [Installation](#installation)
-- [Quickstart](#quickstart)
+- [FastAPI quickstart](#fastapi-quickstart)
+- [Framework layer](#framework-layer)
+  - [Pricing](#pricing)
+  - [Offline configuration](#offline-configuration)
+  - [Discovery and OpenAPI](#discovery-and-openapi)
+  - [Hooks](#hooks)
+  - [Errors a merchant can see](#errors-a-merchant-can-see)
+- [Known limitations](#known-limitations)
+- [Advanced: core quickstart](#advanced-core-quickstart)
   - [1. Configure the gateway clone](#1-configure-the-gateway-clone)
   - [2. Build the payment offer](#2-build-the-payment-offer)
   - [3. Protect routes](#3-protect-routes)
@@ -150,11 +159,139 @@ With [uv](https://docs.astral.sh/uv/):
 uv add aneepay-x402
 ```
 
-Requirements: **Python 3.10+**, any EVM chain reachable by the facilitator, and a
-AneePay account whose `account_id` is a UUID. The SDK talks to the facilitator over
-plain HTTP/HTTPS via `httpx`; TLS termination is the facilitator's job.
+For the FastAPI layer, install the extra instead:
 
-## Quickstart
+```bash
+pip install "aneepay-x402[fastapi]"
+```
+
+Importing `x402_sdk.fastapi` without the extra raises an `ImportError` that names
+this command; importing `x402_sdk` itself never needs FastAPI.
+
+Requirements: **Python 3.11–3.14**, any EVM chain reachable by the facilitator, and
+an AneePay account whose `account_id` is a UUID. The SDK talks to the facilitator
+over plain HTTP/HTTPS via `httpx`; TLS termination is the facilitator's job.
+
+## FastAPI quickstart
+
+```python
+from fastapi import FastAPI
+from x402_sdk.fastapi import X402
+
+x402 = X402.from_aneepay(account_id="00000000-0000-4000-8000-000000000001")
+app = FastAPI(lifespan=x402.lifespan)
+x402.install(app)
+
+
+@app.get("/premium")
+@x402.paid("0.05")
+async def premium() -> dict[str, str]:
+    return {"data": "paid content"}
+```
+
+That is the whole integration: no headers, no base64, no offer construction. An
+account id and the facilitator URL are enough — the network, the gateway clone and
+the token domain come from `GET /x402/merchant` on startup. `install()` must run
+**before** routes are registered, because FastAPI resolves the route class at
+registration time.
+
+## Framework layer
+
+`x402_sdk.fastapi` is the primary contract (ADR 0001); the middleware below is the
+advanced path for Starlette-only applications, custom ASGI stacks and unusual
+routings. Both share the same wire checks.
+
+### Pricing
+
+`@x402.paid(...)` sits **below** the route decorator, so the price belongs to the
+endpoint FastAPI registers. Prices are strings, integers or `Decimal` — never floats,
+because binary float arithmetic in a pricing path is a rounding bug.
+
+```python
+@app.get("/report/{report_id}")
+@x402.paid("0.05")
+async def report(report_id: int) -> dict[str, int]:
+    return {"report": report_id}
+
+
+@app.get("/quote")
+@x402.paid(lambda request: quote_price(request))
+async def quote() -> dict[str, str]: ...
+```
+
+Path parameters, router prefixes (`x402.install_router(router)`) and mounted
+applications are supported; a mounted sub-application installs its own facade.
+`per="token"` (metered billing) is not implemented and is rejected with
+`ConfigError`.
+
+### Offline configuration
+
+`X402.from_config(PaymentConfig(...))` needs no startup call and no network: it is the
+path for tests and for deployments that already know the token and recipient. Every
+priced route publishes its payment data to OpenAPI at registration time.
+
+### Discovery and OpenAPI
+
+- `GET /.well-known/x402` lists the registered paid routes with `path`, `resource`,
+  `price`, `amount`, `network`, `asset`, `payTo`, `description` and `mimeType`.
+- Each paid operation gains a `402` response (with the `PaymentRequired` schema) and
+  an `x-payment-info` extension. The facilitator URL and the account id are never
+  published.
+
+### Hooks
+
+```python
+@x402.on_settled
+async def record(event: SettledEvent) -> None:
+    await ledger.append(event.payment_id, event.transaction)
+
+
+@x402.on_event
+def observe(event: PaymentEvent) -> None: ...
+```
+
+Hooks may be sync or async and run after the response is built. A hook that raises is
+logged and ignored: it cannot fail a payment or change the response.
+
+### Errors a merchant can see
+
+| Situation | Response |
+| --- | --- |
+| No or invalid `PAYMENT-SIGNATURE` | `402` with the x402 `PaymentRequired` body and `PAYMENT-REQUIRED` header |
+| Signature does not match the offer | `402`, `error: payment_invalid` (local check, no facilitator call) |
+| Facilitator rejects the payment | `402`, generic `payment_invalid` — the upstream reason is logged, not returned |
+| Authorization already presented | `402`, `payment_already_used` |
+| Endpoint raised or returned `>= 400` | The endpoint's own response; nothing is settled |
+| Settlement rejected | `402`, `settlement_failed`; the paid body is discarded |
+| Facilitator or replay store unavailable | `503` + `Retry-After` and an RFC 7807 body with `code`, `trace_id`, `instance` |
+| Facade not started | `503`, so a misconfigured deployment cannot serve for free |
+
+`X-Request-ID` is accepted when it is 8–128 characters of `[A-Za-z0-9._:-]`; otherwise
+a trace id is generated. It appears in logs and problem documents, never in the paid
+response body.
+
+## Known limitations
+
+Beta means the money path is guarded, not that every operational concern is solved.
+Known gaps, tracked on the roadmap in [`draft.md`](draft.md):
+
+- The replay store is **process-local**. A multi-worker deployment needs a shared
+  `ReplayStore`; the default `MemoryReplayStore` cannot see another worker's
+  reservations. A Redis adapter is still pending.
+- Only the first accepted requirement (`accepts[0]`) is enforced, in the middleware
+  and in the facade.
+- Amounts are compared as strings: a numerically equal but differently formatted
+  value (`"010000"`) is rejected.
+- There are no retries or backoff on facilitator calls; an outage is a `503` with a
+  fixed `Retry-After`.
+- The endpoint runs before settlement (ADR 0002), so a settlement failure can follow
+  side effects that already happened. Make paid handlers idempotent.
+- `/.well-known/x402` is built from each application's OpenAPI schema, so router
+  prefixes are reflected. A mounted sub-application reports its own path templates
+  without the mount prefix.
+- Metered (`per="token"`) billing, refunds and compensation are out of scope for 0.3.
+
+## Advanced: core quickstart
 
 ### 1. Configure the gateway clone
 
@@ -719,10 +856,12 @@ consequences of the design, and they are the contract.
    the facilitator URL and its HTTP body. Useful for debugging, but it can leak
    internal topology — log it server-side, and scrub it in production if your
    threat model requires.
-8. **Facilitator outages become 402s, not 5xxs.** A dead or slow facilitator yields
-   `402` (with the transport error text), which is semantically "cannot be paid for
-   right now". If you need to distinguish outages from genuine payment refusals, wrap
-   the dispatch and inspect the response yourself.
+8. **Facilitator outages become 402s, not 5xxs (middleware only).** A dead or slow
+   facilitator yields `402` (with the transport error text), which is semantically
+   "cannot be paid for right now". The FastAPI facade maps the same condition to
+   `503` + `Retry-After` with a sanitized problem document instead; if you need that
+   behaviour with `require_payment`, wrap the dispatch and inspect the response
+   yourself.
 9. **`/verify` is called before your handler on every paid request.** It is a network
    round-trip on the hot path and the main latency contributor. Budget for it and set
    `request_timeout_seconds` accordingly.
@@ -839,8 +978,12 @@ aneepay-x402/
 │   ├── config.py             # PaymentConfig, TokenConfig
 │   ├── requirements.py       # price → atomic units, PaymentRequired builders, header codecs
 │   ├── schemas.py            # vendored x402 wire-v2 models
-│   ├── client.py             # /x402/supported, /verify, /settle over httpx
+│   ├── client.py             # /x402/merchant, /x402/supported, /verify, /settle over httpx
+│   ├── merchant.py           # merchant document models + bootstrap validation
+│   ├── enforcement.py        # wire checks shared by middleware and facade
+│   ├── replay.py             # ReplayStore seam, MemoryReplayStore, payment_id
 │   ├── middleware.py         # require_payment(...)
+│   ├── fastapi.py            # optional [fastapi] layer: X402, PaymentRoute
 │   └── exceptions.py         # X402Error hierarchy
 └── tests/
     ├── conftest.py           # shared config/payload fixtures
@@ -848,6 +991,9 @@ aneepay-x402/
     ├── test_requirements.py
     ├── test_client.py
     ├── test_middleware.py
+    ├── test_fastapi.py       # ADR 0001 §8 scenarios end to end
+    ├── test_merchant.py      # bootstrap document validation
+    ├── test_replay.py        # replay-guard semantics
     ├── test_deprecation.py   # deprecation-policy gate (ADR 0006 §5)
     ├── test_package.py
     └── test_wire_contract.py # pins the exact wire dicts
@@ -875,12 +1021,14 @@ is reported for `src/x402_sdk` and must stay at or above 90%, and any
 CI runs those commands on every PR that touches `src/**`, `tests/**`, `scripts/**`,
 `docs/**`, `*.md`, `pyproject.toml` or `uv.lock`, and adds two matrix axes:
 
-- **Python 3.10, 3.12 and 3.13** — the declared support matrix.
+- **Python 3.11, 3.12, 3.13 and 3.14** — the declared support matrix.
+- **The `fastapi` extra**, installed through the dev extra, so the facade is tested
+  on every interpreter and every dependency leg.
 - **Dependency resolution** — `lowest-direct` (the exact floors in
-  `pyproject.toml`, tested on 3.10 because the oldest `pydantic` has no wheels for
-  the newest interpreters) and `highest` (no upper bounds are declared, so this
-  leg is what catches a breaking dependency release). Both legs call the
-  interpreter directly instead of `uv run`, which would re-resolve.
+  `pyproject.toml`, tested on 3.11 because the oldest `pydantic` has no wheels for
+  the newest interpreters) and `highest` (the newest versions the declared upper
+  bounds allow). Both legs call the interpreter directly instead of `uv run`, which
+  would re-resolve.
 
 Publishing happens on `v*` tags via `uv build` and PyPI trusted publishing (OIDC) —
 no long-lived token in the repository. Before anything is uploaded, `publish.yml`
