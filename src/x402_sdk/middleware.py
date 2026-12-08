@@ -19,22 +19,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from starlette.responses import JSONResponse
-
 from x402_sdk.client import X402FacilitatorClient
+from x402_sdk.enforcement import (
+    HTTP_CLIENT_ERROR,
+    payment_required_response,
+    reason,
+    validate_payload,
+)
 from x402_sdk.exceptions import ConfigError, FacilitatorError, PaymentError
 from x402_sdk.requirements import (
     build_payment_request,
     decode_payment_signature_header,
-    encode_payment_required_header,
     encode_payment_response_header,
 )
-from x402_sdk.schemas import (
-    HEADER_PAYMENT_REQUIRED,
-    HEADER_PAYMENT_RESPONSE,
-    HEADER_PAYMENT_SIGNATURE,
-    to_wire,
-)
+from x402_sdk.schemas import HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -46,9 +44,6 @@ if TYPE_CHECKING:
     from x402_sdk.schemas import PaymentPayload, PaymentRequired, PaymentRequirements
 
 __all__ = ["require_payment"]
-
-_PAYMENT_REQUIRED_STATUS = 402
-_HTTP_CLIENT_ERROR = 400
 
 
 @dataclass(frozen=True)
@@ -109,12 +104,12 @@ async def _enforce(
     """Reject unpaid requests, otherwise hand off to the settlement flow."""
     signature = request.headers.get(HEADER_PAYMENT_SIGNATURE)
     if not signature:
-        return _payment_required_response(enforcement.payment_required)
+        return payment_required_response(enforcement.payment_required)
     try:
         payload = decode_payment_signature_header(signature)
-        _validate_payload(payload, enforcement.requirements, enforcement.config)
+        validate_payload(payload, enforcement.requirements, enforcement.config)
     except PaymentError as exc:
-        return _payment_required_response(enforcement.payment_required, error=str(exc))
+        return payment_required_response(enforcement.payment_required, error=str(exc))
     return await _process_payment(request, call_next, enforcement, payload)
 
 
@@ -131,63 +126,23 @@ async def _process_payment(
     try:
         verification = await active.verify(payment_request)
         if not verification.is_valid:
-            error = _reason(verification.invalid_reason, "invalid_payment")
-            return _payment_required_response(enforcement.payment_required, error=error)
+            error = reason(verification.invalid_reason, "invalid_payment")
+            return payment_required_response(enforcement.payment_required, error=error)
 
         response = await call_next(request)
-        if response.status_code >= _HTTP_CLIENT_ERROR:
+        if response.status_code >= HTTP_CLIENT_ERROR:
             return response
 
         settlement = await active.settle(payment_request)
         if not settlement.success:
-            error = _reason(settlement.error_reason, "settlement_failed")
-            return _payment_required_response(enforcement.payment_required, error=error)
+            error = reason(settlement.error_reason, "settlement_failed")
+            return payment_required_response(enforcement.payment_required, error=error)
 
         response.headers[HEADER_PAYMENT_RESPONSE] = encode_payment_response_header(settlement)
     except FacilitatorError as exc:
-        return _payment_required_response(enforcement.payment_required, error=str(exc))
+        return payment_required_response(enforcement.payment_required, error=str(exc))
     else:
         return response
     finally:
         if owns_client:
             await active.aclose()
-
-
-def _validate_payload(payload: PaymentPayload, requirements: PaymentRequirements, config: PaymentConfig) -> None:
-    """Check the client payload against the server requirements before ``/verify``.
-
-    Raises:
-        PaymentError: If any field does not match the configured offer.
-    """
-    accepted = payload.accepted
-    checks = {
-        "scheme": (accepted.scheme, requirements.scheme),
-        "network": (accepted.network, requirements.network),
-        "asset": (accepted.asset.lower(), requirements.asset.lower()),
-        "payTo": (accepted.pay_to.lower(), requirements.pay_to.lower()),
-        "amount": (accepted.amount, requirements.amount),
-    }
-    for name, (actual, expected) in checks.items():
-        if actual != expected:
-            raise PaymentError(f"accepted {name} does not match payment requirements")
-
-    authorization = payload.payload.authorization
-    if authorization.to.lower() != config.pay_to.lower():
-        raise PaymentError("authorization recipient does not match the configured payTo")
-    if authorization.value != requirements.amount:
-        raise PaymentError("authorization value does not match the required amount")
-
-
-def _reason(value: str | None, default: str) -> str:
-    """Return a non-empty reason, falling back to ``default``."""
-    return value or default
-
-
-def _payment_required_response(payment_required: PaymentRequired, *, error: str | None = None) -> JSONResponse:
-    """Build a ``402`` response carrying the ``PAYMENT-REQUIRED`` header."""
-    body = payment_required.model_copy(update={"error": error}) if error is not None else payment_required
-    return JSONResponse(
-        status_code=_PAYMENT_REQUIRED_STATUS,
-        content=to_wire(body),
-        headers={HEADER_PAYMENT_REQUIRED: encode_payment_required_header(body)},
-    )
