@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
 
@@ -96,17 +96,17 @@ jobs:
       matrix:
         include:
           # Lowest versions we claim to support, and the newest versions the
-          # resolver currently picks. Upper bounds are intentionally absent
-          # (ADR 0006 §4), so the "highest" leg is what catches a breaking
-          # dependency release before users do.
+          # resolver currently picks. Since ADR 0006 §4 every runtime dependency
+          # has an upper bound, so the highest leg proves the bound holds; the
+          # lowest leg proves the floor is real.
           #
           # pydantic-core does not ship wheels for the oldest pydantic on the
           # newest interpreters, so the lowest leg stays on the oldest Python
-          # we support (3.10); the highest leg runs on the newest.
+          # we support (3.11); the highest leg runs on the newest.
           - resolution: lowest-direct
-            python-version: "3.10"
+            python-version: "3.11"
           - resolution: highest
-            python-version: "3.13"
+            python-version: "3.14"
     steps:
       - uses: actions/checkout@v7
 
@@ -124,6 +124,7 @@ jobs:
           .venv/bin/python - <<'PY'
           import sys
 
+          import fastapi
           import httpx
           import pydantic
           import pytest
@@ -132,6 +133,7 @@ jobs:
 
           print(
               "python", sys.version.split()[0],
+              "| fastapi", fastapi.__version__,
               "| httpx", httpx.__version__,
               "| pydantic", pydantic.VERSION,
               "| starlette", starlette.__version__,
