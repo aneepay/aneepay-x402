@@ -9,8 +9,17 @@ from __future__ import annotations
 
 from x402_sdk.client import X402FacilitatorClient
 from x402_sdk.config import PaymentConfig, TokenConfig
-from x402_sdk.exceptions import AmountError, ConfigError, FacilitatorError, PaymentError, X402Error
+from x402_sdk.exceptions import (
+    AmountError,
+    ConfigError,
+    FacilitatorError,
+    PaymentError,
+    ReplayError,
+    SettlementError,
+    X402Error,
+)
 from x402_sdk.middleware import require_payment
+from x402_sdk.replay import MemoryReplayStore, ReplayStore, derive_payment_id
 from x402_sdk.requirements import (
     build_amount,
     build_payment_request,
@@ -45,12 +54,16 @@ __all__ = [
     "AmountError",
     "ConfigError",
     "FacilitatorError",
+    "MemoryReplayStore",
     "PaymentConfig",
     "PaymentError",
     "PaymentPayload",
     "PaymentRequired",
     "PaymentRequirements",
+    "ReplayError",
+    "ReplayStore",
     "SettleResponse",
+    "SettlementError",
     "TokenConfig",
     "VerifyResponse",
     "X402Error",
@@ -62,6 +75,7 @@ __all__ = [
     "build_requirements",
     "build_resource_info",
     "decode_payment_signature_header",
+    "derive_payment_id",
     "encode_payment_required_header",
     "encode_payment_response_header",
     "parse_amount",
