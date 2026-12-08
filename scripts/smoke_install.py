@@ -7,7 +7,7 @@ public surface is importable, the amount/offer/header path works without network
 and the runtime metadata does not leak development dependencies.
 
 Usage:
-    python scripts/smoke_install.py --expected-version 0.1.1
+    python scripts/smoke_install.py --expected-version 0.3.0
 """
 
 from __future__ import annotations
@@ -68,6 +68,27 @@ def check_runtime_dependencies_import() -> None:
     require(not unavailable, f"runtime dependencies are not importable: {unavailable}")
 
 
+def check_fastapi_extra_is_optional() -> None:
+    """The framework layer must be absent or explicitly installable.
+
+    The wheel is installed without extras here, so importing
+    ``x402_sdk.fastapi`` must fail with an actionable ``ImportError`` instead of
+    a bare ``ModuleNotFoundError``. With FastAPI present the module must expose
+    the facade.
+    """
+    if find_spec("fastapi") is None:
+        try:
+            import x402_sdk.fastapi  # noqa: F401, PLC0415 - import is the assertion
+        except ImportError as exc:
+            require("aneepay-x402[fastapi]" in str(exc), f"ImportError does not name the extra: {exc}")
+        else:
+            raise SystemExit("smoke install failed: x402_sdk.fastapi imported without the extra")
+    else:
+        from x402_sdk.fastapi import X402  # noqa: PLC0415 - optional extra
+
+        require(callable(X402.from_config), "X402.from_config is not available with the extra installed")
+
+
 def check_offline_payment_flow() -> None:
     """Build an offer and round-trip a header with no facilitator involved."""
     config = PaymentConfig(
@@ -113,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     check_typed_marker()
     check_metadata_has_no_dev_dependencies()
     check_runtime_dependencies_import()
+    check_fastapi_extra_is_optional()
     check_offline_payment_flow()
 
     sys.stdout.write(
