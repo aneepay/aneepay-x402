@@ -18,8 +18,8 @@ blast radius, but it does not remove the attack surface:
 - upstream error text can leak topology;
 - a dependency compromise can execute inside the merchant's process.
 
-The trust boundaries must be explicit, especially because `account_id` is an
-identifier, not a credential.
+The trust boundaries must be explicit, especially because the Bearer API key is
+a credential that must not leak.
 
 ## Decision
 
@@ -32,6 +32,7 @@ identifier, not a credential.
 | AneePay facilitator     | trusted for verify/settle       | responses are validated; error text is not trusted for display |
 | Replay store            | trusted, but may be unavailable | fail closed when it cannot reserve                             |
 | `account_id`            | public identifier               | never treated as authentication or a secret                    |
+| `api_key`               | secret credential               | sent only to the facilitator; never logged or echoed           |
 
 The SDK does not custody funds, hold private keys, or sign. Those remain the
 wallet's and the facilitator's responsibility.
@@ -104,8 +105,8 @@ are defense in depth, not a replacement for `/verify`.
   stack trace, or account data.
 - `PAYMENT-SIGNATURE`, the authorization, and signatures are treated as
   sensitive until settled. They are never logged.
-- `account_id` is an identifier, but logs still minimize it; it is not a secret
-  and must not be presented as one.
+- `account_id` is an identifier, but logs still minimize it; `api_key` is a
+  secret and is never logged or included in error text.
 - The replay store contains no private data; keys are payment identifiers and
   nonces, not secrets.
 - Debug mode must not exist as a public switch that dumps raw requests.
@@ -186,7 +187,7 @@ are defense in depth, not a replacement for `/verify`.
 
 ## Review triggers
 
-1. The facilitator introduces authentication beyond `X-Account-Id`.
+1. The facilitator changes the Bearer API-key format, scopes, or authentication flow.
 2. A new scheme (`upto`, Permit2, escrow) changes the authorization model.
 3. The MCP layer ships and exposes tool-call data.
 4. A security incident or dependency advisory affects the runtime.

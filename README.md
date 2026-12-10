@@ -39,7 +39,7 @@ Architecture decisions for this package are recorded in [`docs/adr`](docs/adr/RE
 
 > This package is **not** the upstream [`x402`](https://pypi.org/project/x402/) Python
 > client library. It speaks the same protocol but targets the AneePay facilitator
-> (extra `X-Account-Id` account scoping, `/x402/*` endpoints).
+> (extra per-merchant API-key auth with scopes, `/x402/*` endpoints).
 
 ## Installation
 
@@ -57,7 +57,10 @@ that names the extra.
 from fastapi import FastAPI
 from x402_sdk.fastapi import X402
 
-x402 = X402.from_aneepay(account_id="00000000-0000-4000-8000-000000000001")
+x402 = X402.from_aneepay(
+    account_id="00000000-0000-4000-8000-000000000001",
+    api_key="ak_0123abcd_your_secret_key",
+)
 app = FastAPI(lifespan=x402.lifespan)
 x402.install(app)
 

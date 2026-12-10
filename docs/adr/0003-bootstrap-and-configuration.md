@@ -13,15 +13,15 @@ not to the merchant.
 
 The AneePay facilitator already exposes the missing data:
 
-- `GET /x402/merchant` returns, for the account in `X-Account-Id`, the
+- `GET /x402/merchant` returns, for the account resolved from the Bearer API key, the
   `payTo`, `asset`, `decimals`, and EIP-712 `extra` for every serviceable
   network;
 - `GET /x402/supported` returns the supported `kinds` (`x402Version`, `scheme`,
   `network`) and `signers`.
 
-`account_id` is an identifier, not a credential. `X-Account-Id` is not
-authentication; the merchant's own backend is responsible for access control.
-The SDK must not present it as a secret.
+`api_key` is the bearer credential for facilitator calls; `account_id` is only an
+expected identifier. The merchant's own backend is responsible for access control
+in its application, and the SDK must treat the key as a secret.
 
 The SDK also has hard lifecycle constraints:
 
@@ -38,7 +38,10 @@ The SDK also has hard lifecycle constraints:
 ```python
 from x402_sdk.fastapi import X402
 
-x402 = X402.from_aneepay(account_id="2f1c2a3b-6f3d-4f7a-9b21-0a6b3f5d1c90")
+x402 = X402.from_aneepay(
+    account_id="2f1c2a3b-6f3d-4f7a-9b21-0a6b3f5d1c90",
+    api_key="ak_0123abcd_your_secret_key",
+)
 ```
 
 - `X402.from_aneepay(...)` performs **no I/O** and no network calls. It validates
@@ -118,7 +121,7 @@ contains no private keys and no API secrets.
 Required values:
 
 - `facilitator_url` — default `https://api.aneepay.com`, overridable;
-- `account_id` — merchant UUID, sent as `X-Account-Id`;
+- `account_id` — expected merchant UUID (checked against `accountId`); `api_key` — Bearer credential;
 - `network` — CAIP-2;
 - `pay_to` — per-merchant gateway clone address;
 - `token` — address, decimals, EIP-712 name/version.
@@ -229,5 +232,5 @@ async def report(): ...
 1. The core supports `accepts[]` with more than one requirement.
 2. The facilitator exposes a refresh or versioned merchant-configuration
    endpoint.
-3. `account_id` becomes an authenticated principal rather than an identifier.
+3. `api_key` becomes the authenticated principal; `account_id` stays an identifier.
 4. The framework layer adds ASGI frameworks other than FastAPI.

@@ -41,7 +41,7 @@ public API.
 **3. The facilitator already exposes everything the merchant should not need to know.**
 `GET /x402/merchant` returns, for each supported network, `payTo`, `asset`, `decimals`,
 and the EIP-712 `extra {name, version, assetTransferMethod}`; `GET /x402/supported`
-returns `kinds`/`signers`. Therefore `account_id` alone is enough to start: everything
+returns `kinds`/`signers`. Therefore `account_id` plus `api_key` is enough to start: everything
 else is derived from the public facilitator API at aneepay.com rather than copied from
 documentation.
 
@@ -81,7 +81,10 @@ FastAPI and the MCP SDK are optional dependencies; `starlette` is already in cor
 from fastapi import FastAPI
 from x402_sdk.fastapi import X402
 
-x402 = X402.from_aneepay(account_id="2f1c2a3b-6f3d-4f7a-9b21-0a6b3f5d1c90")
+x402 = X402.from_aneepay(
+    account_id="2f1c2a3b-6f3d-4f7a-9b21-0a6b3f5d1c90",
+    api_key="ak_0123abcd_your_secret_key",
+)
 app = FastAPI(lifespan=x402.lifespan)
 x402.install(app)
 
@@ -208,7 +211,7 @@ them with a contract test. The precedent is the seam test that runs against the
 
 1. The README quickstart is no more than five lines, with no base64, headers, or `OFFERS`
    dictionary.
-2. `account_id` plus the default (or explicit) facilitator URL is enough to start;
+2. `account_id`, `api_key` plus the default (or explicit) facilitator URL are enough to start;
    `payTo`, network, token, and EIP-712 domain come from `/x402/merchant` and are
    validated against `/x402/supported`.
 3. The price is declared on the route; path parameters, router prefixes, and mounted
