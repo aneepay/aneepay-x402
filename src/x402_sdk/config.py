@@ -41,7 +41,8 @@ class PaymentConfig(BaseModel):
 
     Attributes:
         facilitator_url: Base URL of the AneePay facilitator (e.g. ``https://api.aneepay.com``).
-        account_id: AneePay account id (merchant) used for the ``X-Account-Id`` header.
+        account_id: Expected AneePay account id (merchant); checked against ``/x402/merchant``.
+        api_key: AneePay API key (``ak_...``) sent as ``Authorization: Bearer``.
         network: Network in CAIP-2 form (``eip155:<chainId>``).
         pay_to: Per-merchant gateway clone address (payment recipient).
         token: Token metadata.
@@ -60,6 +61,7 @@ class PaymentConfig(BaseModel):
 
     facilitator_url: str = Field(..., min_length=1)
     account_id: UUID
+    api_key: str = Field(..., min_length=1)
     network: str = Field(..., pattern=_NETWORK_PATTERN)
     pay_to: str = Field(..., pattern=_ADDRESS_PATTERN)
     token: TokenConfig

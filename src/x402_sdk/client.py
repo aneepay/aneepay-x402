@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 __all__ = ["FacilitatorEndpoints", "X402FacilitatorClient"]
 
-_ACCOUNT_HEADER = "X-Account-Id"
+_AUTH_HEADER = "Authorization"
 _HTTP_CLIENT_ERROR = 400
 
 
@@ -48,6 +48,7 @@ class FacilitatorEndpoints:
 
     facilitator_url: str
     account_id: UUID
+    api_key: str
     request_timeout_seconds: float = 10.0
     supported_path: str = "/x402/supported"
     merchant_path: str = "/x402/merchant"
@@ -79,7 +80,7 @@ class X402FacilitatorClient:
     """Thin async wrapper over the facilitator HTTP API.
 
     Attributes:
-        config: Merchant configuration with facilitator URLs and the account id.
+        config: Merchant configuration with facilitator URLs, the expected account id and the API key.
     """
 
     def __init__(
@@ -187,7 +188,7 @@ class X402FacilitatorClient:
         Raises:
             FacilitatorError: On transport errors or non-2xx responses.
         """
-        headers = {_ACCOUNT_HEADER: str(self.config.account_id)}
+        headers = {_AUTH_HEADER: f"Bearer {self.config.api_key}"}
         response = await self._request("POST", self.config.settle_url, json=to_wire(request), headers=headers)
         return SettleResponse.model_validate(response.json())
 
@@ -199,8 +200,11 @@ class X402FacilitatorClient:
         json: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> httpx.Response:
+        auth_headers = {_AUTH_HEADER: f"Bearer {self.config.api_key}"}
+        if headers:
+            auth_headers.update(headers)
         try:
-            response = await self._http.request(method, url, json=json, headers=headers)
+            response = await self._http.request(method, url, json=json, headers=auth_headers)
         except httpx.HTTPError as exc:
             raise FacilitatorError(f"facilitator request to {url} failed: {exc}") from exc
         if response.status_code >= _HTTP_CLIENT_ERROR:

@@ -12,6 +12,7 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from tests.conftest import (
     ACCOUNT_ID,
     AMOUNT,
+    API_KEY,
     FACILITATOR_URL,
     NETWORK,
     PAY_TO,
@@ -419,7 +420,7 @@ def test_paid_validates_its_arguments(config: PaymentConfig) -> None:
 
 
 async def test_unstarted_facade_answers_503() -> None:
-    x402 = X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL)
+    x402 = X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL)
     app = FastAPI()
     x402.install(app)
 
@@ -468,7 +469,7 @@ async def test_startup_bootstraps_from_the_merchant_document(monkeypatch: pytest
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.supported", supported)
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.merchant", merchant)
 
-    x402 = X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL)
+    x402 = X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL)
     app = FastAPI()
     x402.install(app)
 
@@ -502,7 +503,7 @@ async def test_startup_rejects_an_unknown_account(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.merchant", merchant)
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.aclose", _noop)
 
-    x402 = X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL)
+    x402 = X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL)
 
     with pytest.raises(ConfigError):
         await x402.startup()
@@ -525,9 +526,9 @@ async def test_startup_requires_an_explicit_network_when_several_exist(
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.aclose", _noop)
 
     with pytest.raises(ConfigError):
-        await X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL).startup()
+        await X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL).startup()
 
-    x402 = X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL, network="eip155:8453")
+    x402 = X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL, network="eip155:8453")
     await x402.startup()
     await x402.shutdown()
     assert x402.config.network == "eip155:8453"
@@ -543,7 +544,7 @@ async def test_startup_wraps_facilitator_failures(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.supported", supported)
     monkeypatch.setattr("x402_sdk.fastapi.X402FacilitatorClient.aclose", aclose)
 
-    x402 = X402.from_aneepay(ACCOUNT_ID, facilitator_url=FACILITATOR_URL)
+    x402 = X402.from_aneepay(ACCOUNT_ID, api_key=API_KEY, facilitator_url=FACILITATOR_URL)
 
     with pytest.raises(X402Error) as excinfo:
         await x402.startup()

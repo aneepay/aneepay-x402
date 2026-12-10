@@ -212,6 +212,7 @@ class _Bootstrap:
     """Inputs of :meth:`X402.from_aneepay`, resolved on startup."""
 
     account_id: UUID
+    api_key: str
     facilitator_url: str
     network: str | None
     resource_url: str | None
@@ -278,7 +279,7 @@ class X402:
     """Payment facade for FastAPI, bound to one configuration.
 
     Build it with :meth:`from_config` (offline, every value known) or
-    :meth:`from_aneepay` (an account id; the facilitator is called on startup).
+    :meth:`from_aneepay` (an account id and an API key; the facilitator is called on startup).
     """
 
     def __init__(
@@ -320,6 +321,7 @@ class X402:
         cls,
         account_id: UUID | str,
         *,
+        api_key: str,
         facilitator_url: str = DEFAULT_FACILITATOR_URL,
         network: str | None = None,
         resource_url: str | None = None,
@@ -329,14 +331,15 @@ class X402:
         request_timeout_seconds: float = 10.0,
         replay_store: ReplayStore | None = None,
     ) -> X402:
-        """Build a facade from an AneePay account id.
+        """Build a facade from an AneePay account id and API key.
 
         No I/O happens here: the merchant document is fetched by
         :meth:`startup`, normally through :attr:`lifespan`. An application that
         never starts the facade answers paid requests with ``503``.
 
         Args:
-            account_id: AneePay account (UUID or its string form).
+            account_id: Expected AneePay account (UUID or its string form).
+            api_key: AneePay API key (``ak_...``) used for facilitator calls.
             facilitator_url: Facilitator base URL.
             network: Explicit CAIP-2 network; required when the account exposes
                 more than one.
@@ -352,6 +355,7 @@ class X402:
         """
         bootstrap = _Bootstrap(
             account_id=UUID(str(account_id)),
+            api_key=api_key,
             facilitator_url=facilitator_url,
             network=network,
             resource_url=resource_url,
@@ -535,6 +539,7 @@ class X402:
             FacilitatorEndpoints(
                 facilitator_url=bootstrap.facilitator_url,
                 account_id=bootstrap.account_id,
+                api_key=bootstrap.api_key,
                 request_timeout_seconds=bootstrap.request_timeout_seconds,
             ),
         )
@@ -550,6 +555,7 @@ class X402:
                 merchant=merchant,
                 supported=supported,
                 account_id=bootstrap.account_id,
+                api_key=bootstrap.api_key,
                 facilitator_url=bootstrap.facilitator_url,
                 requested_network=bootstrap.network,
                 resource_url=bootstrap.resource_url,

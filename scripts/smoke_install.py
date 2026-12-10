@@ -94,6 +94,7 @@ def check_offline_payment_flow() -> None:
     config = PaymentConfig(
         facilitator_url="http://facilitator.test",
         account_id=UUID("00000000-0000-4000-8000-000000000001"),
+        api_key="ak_0123abcd_test_secret_key_for_sdk_tests",
         network="eip155:31337",
         pay_to="0x" + "ab" * 20,
         token=TokenConfig(address="0x" + "cd" * 20, decimals=6, name="USD Coin"),

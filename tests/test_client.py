@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from tests.conftest import ACCOUNT_ID, build_payload
+from tests.conftest import API_KEY, build_payload
 from x402_sdk import (
     FacilitatorError,
     PaymentConfig,
@@ -54,19 +54,19 @@ async def test_verify_posts_wire_request(config: PaymentConfig) -> None:
     await client.aclose()
 
 
-async def test_settle_sends_account_header(config: PaymentConfig) -> None:
+async def test_requests_send_bearer_key(config: PaymentConfig) -> None:
     requirements = build_requirements(config, price="1")
     seen: dict[str, str] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen["account"] = request.headers["X-Account-Id"]
+        seen["authorization"] = request.headers["Authorization"]
         return httpx.Response(200, json={"success": True, "transaction": "0xabc", "network": "eip155:31337"})
 
     client = build_client(config, httpx.MockTransport(handler))
     result = await client.settle(build_payment_request(build_payload(requirements), requirements))
     assert isinstance(result, SettleResponse)
     assert result.transaction == "0xabc"
-    assert seen["account"] == ACCOUNT_ID
+    assert seen["authorization"] == f"Bearer {API_KEY}"
     await client.aclose()
 
 

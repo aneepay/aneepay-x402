@@ -1,6 +1,7 @@
 """Facilitator bootstrap: merchant account and supported-capability models.
 
-The framework layer (``x402_sdk.fastapi``) starts from an account id only. On
+The framework layer (``x402_sdk.fastapi``) starts from an account id and an API
+key. On
 startup it fetches ``/x402/merchant`` to learn where to send money and
 ``/x402/supported`` to confirm that the facilitator serves the requested
 network (ADR 0003). Both documents are owned by the facilitator, so the models
@@ -81,7 +82,7 @@ class MerchantResponse(BaseModel):
     """Response of ``GET /x402/merchant``.
 
     Attributes:
-        account_id: Account the facilitator resolved from ``X-Account-Id``.
+        account_id: Account the facilitator resolved from the API key.
         networks: Networks enabled for the account, at least one.
     """
 
@@ -157,6 +158,7 @@ def build_config(  # noqa: PLR0913 - a keyword-only builder mirrors the document
     merchant: MerchantResponse,
     supported: SupportedResponse,
     account_id: UUID,
+    api_key: str,
     facilitator_url: str,
     requested_network: str | None,
     resource_url: str | None,
@@ -190,6 +192,7 @@ def build_config(  # noqa: PLR0913 - a keyword-only builder mirrors the document
     return PaymentConfig(
         facilitator_url=facilitator_url,
         account_id=account_id,
+        api_key=api_key,
         network=asset.network,
         pay_to=asset.pay_to,
         token=TokenConfig(

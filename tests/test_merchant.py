@@ -10,6 +10,7 @@ import pytest
 
 from tests.conftest import (
     ACCOUNT_ID,
+    API_KEY,
     FACILITATOR_URL,
     NETWORK,
     PAY_TO,
@@ -59,6 +60,7 @@ def build(
         merchant=merchant_document,
         supported=capabilities,
         account_id=UUID(ACCOUNT_ID),
+        api_key=API_KEY,
         facilitator_url=FACILITATOR_URL,
         requested_network=network,
         resource_url=None,
@@ -149,6 +151,7 @@ async def test_client_fetches_the_merchant_document() -> None:
     config = PaymentConfig(
         facilitator_url=FACILITATOR_URL,
         account_id=ACCOUNT_ID,
+        api_key=API_KEY,
         network=NETWORK,
         pay_to=PAY_TO,
         token=TokenConfig(address=TOKEN_ADDRESS, decimals=6, name="USD Coin"),

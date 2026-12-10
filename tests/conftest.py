@@ -18,6 +18,7 @@ from x402_sdk.schemas import Eip3009Authorization, ExactEvmPayload
 
 FACILITATOR_URL = "http://facilitator.test"
 ACCOUNT_ID = "00000000-0000-4000-8000-000000000001"
+API_KEY = "ak_0123abcd_test_secret_key_for_sdk_tests"
 NETWORK = "eip155:31337"
 PAY_TO = "0x" + "ab" * 20
 TOKEN_ADDRESS = "0x" + "cd" * 20
@@ -33,6 +34,7 @@ def config() -> PaymentConfig:
     return PaymentConfig(
         facilitator_url=FACILITATOR_URL,
         account_id=ACCOUNT_ID,
+        api_key=API_KEY,
         network=NETWORK,
         pay_to=PAY_TO,
         token=TokenConfig(address=TOKEN_ADDRESS, decimals=6, name="USD Coin", version="2"),

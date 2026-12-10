@@ -16,6 +16,7 @@ def build_config(**overrides: object) -> PaymentConfig:
     values: dict[str, object] = {
         "facilitator_url": "http://facilitator.test",
         "account_id": ACCOUNT_ID,
+        "api_key": "ak_0123abcd_test_secret_key_for_sdk_tests",
         "network": "eip155:31337",
         "pay_to": PAY_TO,
         "token": TokenConfig(address=TOKEN, name="USD Coin"),
@@ -28,6 +29,7 @@ def test_config_fixture_is_valid(config: PaymentConfig) -> None:
     assert config.network == "eip155:31337"
     assert config.token.decimals == 6
     assert str(config.account_id) == ACCOUNT_ID
+    assert config.api_key == "ak_0123abcd_test_secret_key_for_sdk_tests"
 
 
 @pytest.mark.parametrize(
