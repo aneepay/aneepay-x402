@@ -8,7 +8,15 @@ During `0.x`, a **minor** release may break the public API (with a migration not
 a **patch** release never does. See
 [ADR 0006](docs/adr/0006-versioning-and-support.md).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-09
+
+### Changed
+
+- Facilitator calls now authenticate with `Authorization: Bearer <api_key>`; the
+  `X-Account-Id` header is gone. `PaymentConfig` requires `api_key`, and
+  `X402.from_aneepay()` takes `api_key=` in addition to `account_id` (which is
+  still checked against `/x402/merchant`). Migration: add `api_key=...` where you
+  build the config or the facade.
 
 ## [0.3.0] - 2026-12-08
 
